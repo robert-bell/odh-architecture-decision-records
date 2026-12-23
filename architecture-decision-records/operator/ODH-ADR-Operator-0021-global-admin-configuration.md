@@ -1,23 +1,21 @@
 # Open Data Hub - Global admin-facing component configuration
 
-|                |                                                                        |
-|----------------|------------------------------------------------------------------------|
-| Date           | 2026-12-23                                                             |
-| Scope          | All components installed and managed by the ODH/RHOAI operator         |
-| Status         | Draft                                                                  |
-| Authors        | [Rob Bell](@robert-bell)                                               |
-| Supersedes     | N/A                                                                    |
-| Superseded by: | N/A                                                                    |
-| Tickets        | RHAI-23213 (blocked on this ADR)                                       |
-| Other docs:    | none                                                                   |
+|                |                                                                |
+|----------------|----------------------------------------------------------------|
+| Date           | 2026-12-23                                                     |
+| Scope          | All components installed and managed by the ODH/RHOAI operator |
+| Status         | Draft                                                          |
+| Authors        | [Rob Bell](@robert-bell)                                       |
+| Supersedes     | N/A                                                            |
+| Superseded by: | N/A                                                            |
+| Tickets        | none                                                           |
+| Other docs:    | none                                                           |
 
 ## What
 
 This ADR establishes the taxonomy and classification test for **global, admin-facing configuration** -- cluster-wide settings a customer administrator sets that govern user-created resources or platform-wide operator behaviour -- and sets the process for deciding the single convention for where components place such settings. The convention itself (the mechanism) is deliberately undecided and will be recorded in a future revision of this ADR or a follow-up, after stakeholder review; until then this document settles the problem framing, the taxonomy, and the interim rules below. The intent: every component (and every AI-generated technical design) classifies and places these settings the same way, exposing a consistent experience for customer admins.
 
 ## Why
-
-A concrete consumer is already waiting: the Ray team has deferred their global monitoring disable switch for user-created RayClusters (RHAI-23213) until this ADR settles -- a real design decision is blocked on the gap it closes. Similar cases recur whenever a component ships an admin-facing feature.
 
 There is currently no standard place to define global-level component configuration. When a component team needs an admin-facing global setting, they have to invent a mechanism, and each team has invented a different one:
 
@@ -36,28 +34,15 @@ Component configuration falls into three buckets. This ADR settles the taxonomy 
 
 | Bucket | Meaning | Examples of existing practice |
 |--------|---------|-------------------------------|
-| **Global admin config** | Cluster-wide settings a customer admin sets, governing user-created resources or platform-wide operator behaviour. | DSCi trusted CA bundle; KServe component gates |
-| **Tenancy config** | Per-namespace (or per-tenant-group) settings, including global settings whose *effect* is a per-namespace policy (e.g. quotas or limits). | DSP per-namespace `DSPA` overrides; MLFlow namespace-scoped configuration |
+| **Global admin config** | Cluster-wide settings a customer admin sets, controlling behaviour of user-created resources. | MaaS operator-managed observability setting; DSCi trusted CA bundle |
+| **Tenancy config** | Per-namespace (or per-tenant-group) settings. | DSP per-namespace `DSPA` overrides; MaaS and MLFlow namespace-scoped configuration |
 | **User config** | Settings an individual user controls on their own resources. | Annotations and fields on user-owned CRs |
 
-Classification is **per setting, not per mechanism**: one CR or ConfigMap may host settings from multiple buckets. A component-owned config CR can carry a global admin setting, a tenancy default, and user-facing fields at once; each is classified separately.
-
-**Classification test.** Apply in order:
-
-1. Is the setting applied by a user on their own resource? -> **user config**, out of scope.
-2. Is the value scoped per namespace or per tenant group -- including a global setting whose effect is a per-namespace policy? -> **tenancy config**, out of scope.
-3. Is it set by a customer admin with cluster-wide effect, governing user-created resources or platform-wide operator behaviour? -> **global admin config**, in scope of this ADR.
-
-Hard cases:
-
-* A cluster-wide *default* that users or tenants may override splits in two: the default is global admin config (in scope); the override mechanism is tenancy or user config (out of scope). Both halves follow their respective conventions.
-* A setting that could be expressed per-tenant is not automatically tenancy config. Not all components have a concept of tenancy, and an admin may prefer to disable a feature globally rather than unset it in every tenant -- e.g. because a third-party component the feature depends on is not installed. Where per-tenant expression would be pure duplication, prefer the global admin config classification.
-* A setting that cannot be classified cleanly after applying the test should be escalated to the architecture forum rather than force-classified.
+**Classification test.** For a proposed setting, ask: *who sets it, and whose resources does it control?* If a customer admin sets it and it governs user-created resources or platform-wide behaviour, it is global admin config and MUST follow this ADR. If it is set per namespace or per tenant group, it is tenancy config (out of scope here). If it is set by a user on their own resource, it is user config.
 
 ## Goals
 
-* Settle the taxonomy and classification test (normative now): every new component setting is classified against them.
-* Define a single, normative convention for where global admin-facing component configuration lives, once the mechanism decision is made.
+* Define a single, normative convention for where global admin-facing component configuration lives.
 * Provide the classification test so component teams and AI design tools can determine which bucket a new setting falls into without escalation in the common cases.
 * Catalogue existing approaches and rule on how they relate to the convention going forward.
 * Keep the DSC spec from accumulating per-component fields that do not generalize.
@@ -73,25 +58,19 @@ Hard cases:
 
 ## How
 
-**Decided in this ADR:** the taxonomy and classification test above, the grandfathering stance, and the interim guidance below. These are normative now.
-
-**To be decided:** the placement mechanism -- the single convention for where global admin settings live. Candidate approaches are recorded under Alternatives; the decision will be made with architecture and observability stakeholders and recorded here or in a follow-up ADR.
-
-**Interim guidance.** Until the mechanism is decided, teams needing a *new* global admin setting should not add fields unilaterally: raise it with the architecture forum, so the setting either waits for the convention or gets an explicit interim exception. The Ray team's deferral of RHAI-23213 is the model. Existing settings and grandfathered mechanisms are unaffected.
+To be decided -- the mechanism is the open question of this ADR. Candidate approaches are recorded under Alternatives; the decision between them will be made with architecture and observability stakeholders and recorded here.
 
 ## Open Questions
 
 * **Which mechanism is the convention?** Candidates: (a) fields on the DSC component spec, (b) component-owned configuration CRs (the MaaS / `OdhDashboardConfig` pattern), (c) a shared ConfigMap convention. Considerations include DSC API stability and inflation, RBAC/UX implications for admins, discoverability, and per-component variation.
+* **Should this ADR also specify a convention for tenancy configuration?**
 * **Granularity of the convention.** Does the convention prescribe a mechanism for all cases, or distinguish between simple feature gates and richer configuration?
 * **Status of existing DSC gate fields** (KServe `nim`/`wva`/`modelCache`, `workbenchesV2`): grandfathered as-is, or candidates for deprecation in a future release?
 * **Standard field structure.** If the convention allows per-component configuration fields, how do we keep their *shape* consistent so admins and AI design tools get the same experience across components? E.g. if several components need a monitoring on/off setting, they should all express it the same way (`monitoring`, not one component's `podMonitor` vs another's `enableMetrics`). Proposal: the convention prescribes a shared vocabulary of common configuration fields (monitoring, replicas/resources, ingress/tls, storage) defined once and reused by all components, with component-specific fields nested under an extension point. Note: the `Managed|Removed` enum is inherited from the DSCi trusted-CA convention and suits binary create/delete gates only -- it cannot express requirements or levels (e.g. "require metrics ON", a verbosity cap). It is illustrative, not settled; the convention must state which value shapes apply to which field types. To be decided alongside the mechanism.
-* **Precedence on conflict.** When a global admin value and a user/tenant value could both apply (a cap vs a requested level, a default vs an override), which wins? The convention should state a precedence rule per setting type (cap, floor, default, requirement).
 * **Out-of-scope output contract.** When a setting classifies as tenancy or user config, consumers of this ADR -- including AI design tools -- should escalate to the architecture forum rather than force-classify or invent a tenancy pattern. Confirm this contract when the mechanism is decided.
 * **Migration and deprecation of API fields.** When a component moves a setting (or deprecates a field), what pattern must it follow? Candidate pattern: operator-managed auto-migration -- the operator reads the old location and writes the equivalent value to the new one, serving both during a deprecation window with conditions/status signalling the move, then removing the old field after N releases. This pattern is mechanism-independent and becomes normative when this ADR is accepted. This ADR should mandate *a* deprecation pattern rather than leave each component to improvise.
 * **Relationship to ODH-ADR-Operator-0005.** That ADR remains Draft status, but its mechanism is implemented in the operator: a removal plugin whitelists Deployment `replicas` and container `resources` (skipping updates when the live resource lacks the `managed-by-odh-operator: "true"` annotation), so user modifications survive reconciles. Two findings temper it: the whitelist currently applies only on the legacy deploy path (not the newer module deploy pipeline), and the DSC API does not expose generic per-component `resources`/`replicas` fields. It does not conflict with this ADR -- it answers a different question (user customization of operator-deployed resources, vs. placement of admin-facing global settings) -- so this ADR should cross-reference it as a separate axis rather than supersede it. Whether the whitelist needs porting to the module deploy pipeline is a question for that ADR's owners, out of scope here.
 * **Should declarative configuration replace Operator-0005's whitelisting mechanism?** The whitelist works by silently skipping fields during reconcile -- behaviour that is invisible to GitOps (an admin's declared values are indistinguishable from the operator's defaults) and gives no view of what has been overridden. Expressing resource/replica overrides as declarative configuration under this ADR's convention would make them visible, GitOps-able, and consistent with everything else in this ADR's scope. Worth deciding whether to consolidate in a future revision of Operator-0005.
-* **Components without a module CR.** Some components are deployed by the operator without their own module CR (e.g. Kueue, which instead creates a `KueueConfig` CR explicitly marked user-editable). How such components expose global admin config under each candidate mechanism is part of the mechanism decision.
-* **Deferred cases waiting on this ADR.** The Ray global monitoring disable switch (RHAI-23213) is deliberately deferred until this ADR settles; its mechanism will follow the convention decided here.
 
 ## Alternatives
 
