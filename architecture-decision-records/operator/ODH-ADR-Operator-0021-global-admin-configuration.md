@@ -51,6 +51,7 @@ Classification is **per setting, not per mechanism**: one CR or ConfigMap may ho
 Hard cases:
 
 * A cluster-wide *default* that users or tenants may override splits in two: the default is global admin config (in scope); the override mechanism is tenancy or user config (out of scope). Both halves follow their respective conventions.
+* A setting that could be expressed per-tenant is not automatically tenancy config. Not all components have a concept of tenancy, and an admin may prefer to disable a feature globally rather than unset it in every tenant -- e.g. because a third-party component the feature depends on is not installed. Where per-tenant expression would be pure duplication, prefer the global admin config classification.
 * A setting that cannot be classified cleanly after applying the test should be escalated to the architecture forum rather than force-classified.
 
 ## Goals
